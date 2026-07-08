@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TriageRelay — AI Ground Ops Assistant</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #F8FAFC;
+      --bg-panel: #FFFFFF;
+      --border-light: #E2E8F0;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --input-bg: #F8FAFC;
+      --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+      --card-border: 1px solid #E2E8F0;
+    }
+
+    .dark-mode {
+      --bg-base: #0B1120;
+      --bg-panel: #1E293B;
+      --border-light: #334155;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --accent: #3B82F6;
+      --accent-hover: #60A5FA;
+      --input-bg: #0F172A;
+      --shadow-sm: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+      --card-border: 1px solid #334155;
+    }
+
+    body {
+      margin: 0; padding: 0;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    * { box-sizing: border-box; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes pulse-glow { 0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); } 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); } }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .grid-layout { display: grid; grid-template-columns: 1fr 1.3fr; gap: 24px; max-width: 1200px; margin: 32px auto; padding: 0 24px; }
+    @media (max-width: 900px) { .grid-layout { grid-template-columns: 1fr; } }
+
+    .panel { background: var(--bg-panel); border: var(--card-border); border-radius: 16px; padding: 24px; box-shadow: var(--shadow-sm); transition: all 0.3s ease; }
+
+    textarea {
+      width: 100%; height: 220px; border: 1px solid var(--border-light); border-radius: 12px; padding: 16px;
+      font-size: 14px; color: var(--text-main); background: var(--input-bg); resize: none; outline: none;
+      line-height: 1.6; font-family: inherit; transition: all 0.2s ease;
+    }
+    textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+
+    input.key-input {
+      width: 100%; border: 1px solid var(--border-light); border-radius: 10px; padding: 10px 14px;
+      font-size: 13px; color: var(--text-main); background: var(--input-bg); outline: none; font-family: inherit;
+    }
+    input.key-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+
+    .btn-primary {
+      width: 100%; padding: 14px 0; background: var(--accent); color: #FFF; border: none;
+      font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center;
+      gap: 10px; border-radius: 10px; transition: all 0.2s ease;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); }
+    .btn-primary:disabled { background: var(--border-light); color: var(--text-muted); cursor: not-allowed; }
+
+    .theme-toggle { background: transparent; border: 1px solid var(--border-light); color: var(--text-main); padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+    .theme-toggle:hover { background: var(--border-light); }
+
+    .result-section { animation: slideIn 0.4s ease forwards; opacity: 0; }
+
+    .msg-bubble { background: var(--input-bg); border-left: 4px solid var(--accent); border-radius: 0 12px 12px 12px; padding: 16px; margin-bottom: 12px; position: relative; }
+
+    .flag-card { border: 1px solid #EF4444; background: rgba(239, 68, 68, 0.05); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+    .flag-option { background: var(--bg-panel); border: 1px solid var(--border-light); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text-main); transition: all 0.2s; }
+    .flag-option:hover { border-color: #EF4444; color: #EF4444; }
+  </style>
+</head>
+<body class="dark-mode">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Demo 1: last-mile delivery dispatch, morning chaos
+    const DEMO1 = `Rider Farhan (Zone 3, 40 parcels, 9am delivery window) has not checked in since 8:10am. Phone going straight to voicemail.
+Warehouse says 12 of his parcels are marked "time-sensitive" — includes 3 medical supply orders for a clinic.
+Rider Devika is nearby and free, but her scooter can only carry 15 more parcels before it's full.
+A repeat customer in Zone 3 has messaged support: "Where is my order? I paid for express delivery."
+It started raining 10 minutes ago. Zones 2 and 4 are reporting 20-25 minute delays because of waterlogging on the main road.
+Warehouse manager just flagged that today's route plan double-booked Zone 5 to both Farhan and a rider who called in sick — nobody has been assigned there yet.`;
+
+    // Demo 2: field service / repair technician dispatch, chaos day
+    const DEMO2 = `7:42am — Technician Arjun (scheduled AC repair, Client: BlueWave Offices, 8am slot) messaged that his van won't start.
+7:45am — Technician Reema (window install, residential) has been on-site for 40 minutes waiting for the client to open the gate. No response.
+7:48am — BlueWave Offices facilities head has called twice: "Our server room is overheating, we need someone here before 9."
+7:51am — A part needed for the BlueWave job (compressor relay) is only in stock at the north warehouse, 35 minutes away.
+7:53am — Technician Naveen is available and closest to BlueWave, but he is not certified for commercial HVAC units, only residential.
+7:55am — Reema's client finally responds: gate code was wrong in the system, correct code now shared. She can start immediately.
+7:57am — A new same-day request came in from a hospital wing needing emergency AC repair — flagged urgent by the hospital's facilities team.
+7:59am — Only certified commercial tech left uncommitted today is Priya, but she is already assigned to a job ending at 11am on the other side of the city.`;
+
+    const SYSTEM = `You are an AI ground-operations triage assistant. Frontline teams (delivery, field service, logistics, on-call ops) paste raw, messy, real-time updates from WhatsApp, calls, and radios. Your job is to reduce decisions, not just surface information.
+Respond ONLY with this exact JSON format. No markdown. No extra text. Be extremely brief.
+{"triage":[{"p":1,"i":"issue title max 6 words","r":"why urgent max 10 words","u":"critical"}],"actions":[{"s":1,"a":"action max 6 words","d":"detail with names max 12 words","b":"who"}],"messages":{"customer":"WhatsApp-style message to the waiting customer or client contact. Max 35 words. Apologetic and reassuring.","stakeholder":"WhatsApp-style message to the internal or client-side decision-maker (manager, facilities head, HR). Max 35 words. Calm and professional, with an ETA or next step.","field_worker":"WhatsApp-style message to the backup rider/technician/driver being deployed. Max 35 words. Clear, fast, actionable instructions."},"flags":[{"i":"unsolved issue max 8 words","q":"exact decision needed from a human max 12 words","o":["Option A","Option B"]}]}
+Rules:
+- triage: max 4 items. u must be critical/high/medium
+- actions: max 4 items
+- flags: identify 1-2 things the AI cannot decide on its own (e.g. which client gets deprioritized, whether to send an uncertified worker, who to disappoint when resources are short). Provide 2 distinct options for the human to choose between.
+- messages: conversational chat-app style, not formal letters or emails
+- use the real names and details present in the situation text`;
+
+    function App() {
+      const [situation, setSituation] = useState("");
+      const [apiKey, setApiKey] = useState(() => localStorage.getItem("triagerelay_key") || "");
+      const [result, setResult] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState("");
+      const [copied, setCopied] = useState({});
+      const [isDark, setIsDark] = useState(true);
+
+      useEffect(() => {
+        document.body.className = isDark ? 'dark-mode' : '';
+      }, [isDark]);
+
+      useEffect(() => {
+        localStorage.setItem("triagerelay_key", apiKey);
+      }, [apiKey]);
+
+      const analyze = async () => {
+        if (!situation.trim() || loading) return;
+
+        if (!apiKey.trim()) {
+          setError("Add your Gemini API key above first. Get one free at aistudio.google.com/apikey");
+          return;
+        }
+
+        setLoading(true); setError(""); setResult(null);
+        try {
+          const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + apiKey.trim(), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM }] },
+              contents: [{ parts: [{ text: "Current situation:\n\n" + situation }] }],
+              generationConfig: { responseMimeType: "application/json" }
+            })
+          });
+
+          const data = await res.json();
+          if (data.error) throw new Error(data.error.message);
+
+          const rawText = data.candidates[0].content.parts[0].text;
+          setResult(JSON.parse(rawText));
+
+        } catch (e) {
+          setError(e.message || "Connection failed. Please try again.");
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const copy = (key, text) => {
+        navigator.clipboard.writeText(text).catch(() => {});
+        setCopied(p => ({ ...p, [key]: true }));
+        setTimeout(() => setCopied(p => ({ ...p, [key]: false })), 2000);
+      };
+
+      const getUrgencyStyles = (u) => {
+        const type = String(u).toLowerCase();
+        if (type === 'critical') return ["#EF4444", "rgba(239, 68, 68, 0.1)"];
+        if (type === 'high') return ["#F97316", "rgba(249, 115, 22, 0.1)"];
+        if (type === 'medium') return ["#F59E0B", "rgba(245, 158, 11, 0.1)"];
+        return ["#3B82F6", "rgba(59, 130, 246, 0.1)"];
+      };
+
+      return (
+        <div style={{ minHeight: "100vh", paddingBottom: "60px" }}>
+          {/* Header */}
+          <header style={{ background: "var(--bg-panel)", borderBottom: "1px solid var(--border-light)", padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <div style={{ width: 42, height: 42, background: "linear-gradient(135deg, #3B82F6, #1D4ED8)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, boxShadow: "0 4px 10px rgba(37, 99, 235, 0.3)" }}>⚡</div>
+              <div>
+                <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: "-0.5px" }}>TriageRelay</h1>
+                <p style={{ margin: "2px 0 0 0", fontSize: 12, color: "var(--text-muted)", fontWeight: 500 }}>AI Ground Operations Assistant</p>
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <button className="theme-toggle" onClick={() => setIsDark(!isDark)}>
+                {isDark ? '☀️ Light Mode' : '🌙 Dark Mode'}
+              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.2)", borderRadius: 20, padding: "6px 14px" }}>
+                <div style={{ width: 8, height: 8, background: "#10B981", borderRadius: "50%", animation: "pulse-glow 2s infinite" }}></div>
+                <span style={{ color: "#10B981", fontSize: 12, fontWeight: 700, letterSpacing: "0.5px" }}>AGENT ACTIVE</span>
+              </div>
+            </div>
+          </header>
+
+          <main className="grid-layout">
+            {/* LEFT PANEL - INGESTION */}
+            <div className="panel" style={{ display: "flex", flexDirection: "column" }}>
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)", display: "block", marginBottom: 6 }}>Gemini API Key</label>
+                <input
+                  className="key-input"
+                  type="password"
+                  value={apiKey}
+                  onChange={e => setApiKey(e.target.value)}
+                  placeholder="Paste your own Gemini API key (kept only in your browser)"
+                />
+                <p style={{ fontSize: 11, color: "var(--text-muted)", margin: "6px 0 0 0" }}>
+                  Free key: <a href="https://aistudio.google.com/apikey" target="_blank" style={{ color: "var(--accent)" }}>aistudio.google.com/apikey</a>. Never sent anywhere except Google's API — stored only in your browser's local storage.
+                </p>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>1. Ingest Situation</h2>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={() => setSituation(DEMO1)} style={{ background: "var(--input-bg)", border: "1px solid var(--border-light)", color: "var(--text-main)", padding: "4px 10px", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 600 }}>Demo: Delivery Chaos</button>
+                  <button onClick={() => setSituation(DEMO2)} style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#EF4444", padding: "4px 10px", borderRadius: 6, fontSize: 12, cursor: "pointer", fontWeight: 600 }}>Demo: Field Service 🔥</button>
+                </div>
+              </div>
+              <textarea
+                value={situation}
+                onChange={e => setSituation(e.target.value)}
+                placeholder="Paste the ground situation here (chat dumps, driver/technician calls, client messages)..."
+              />
+              <button onClick={analyze} disabled={loading || !situation.trim()} className="btn-primary" style={{ marginTop: 20 }}>
+                {loading ? "Analyzing..." : "Run AI Triage"}
+              </button>
+              {error && <div style={{ background: "rgba(239, 68, 68, 0.1)", color: "#EF4444", padding: "12px", borderRadius: 8, fontSize: 13, marginTop: 16, border: "1px solid rgba(239, 68, 68, 0.2)" }}>{error}</div>}
+            </div>
+
+            {/* RIGHT PANEL - OUTPUT */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+              {!result && !loading && (
+                <div className="panel" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "400px", borderStyle: "dashed", background: "transparent" }}>
+                  <div style={{ fontSize: 40, opacity: 0.5, marginBottom: 16 }}>📡</div>
+                  <h3 style={{ margin: 0, color: "var(--text-muted)" }}>Awaiting Data Stream</h3>
+                  <p style={{ color: "var(--text-muted)", fontSize: 13, textAlign: "center", maxWidth: 300, marginTop: 8 }}>Input the ground situation to generate priorities, actions, and messages.</p>
+                </div>
+              )}
+
+              {loading && (
+                <div className="panel" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "400px" }}>
+                  <div style={{ width: 40, height: 40, border: "3px solid var(--border-light)", borderTopColor: "var(--accent)", borderRadius: "50%", animation: "spin 0.8s linear infinite", marginBottom: 20 }}></div>
+                  <h3 style={{ margin: 0 }}>Synthesizing Plan...</h3>
+                </div>
+              )}
+
+              {result && (
+                <div className="result-section" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+
+                  {/* TRIAGE */}
+                  <div className="panel">
+                    <h2 style={{ margin: "0 0 16px 0", fontSize: 16, display: "flex", alignItems: "center", gap: 8 }}>🎯 2. Triage & Priority</h2>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                      {result.triage && result.triage.map((item, i) => {
+                        const styles = getUrgencyStyles(item.u);
+                        return (
+                          <div key={i} style={{ borderLeft: "4px solid " + styles[0], background: "var(--input-bg)", borderRadius: "0 12px 12px 0", padding: "14px 16px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                              <span style={{ fontWeight: 700, fontSize: 14 }}>{item.p}. {item.i}</span>
+                              <span style={{ fontSize: 11, fontWeight: 700, color: styles[0], background: styles[1], padding: "4px 10px", borderRadius: 12, textTransform: "uppercase", letterSpacing: "0.5px" }}>{item.u}</span>
+                            </div>
+                            <p style={{ margin: 0, fontSize: 13, color: "var(--text-muted)" }}>{item.r}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* ACTIONS */}
+                  <div className="panel">
+                    <h2 style={{ margin: "0 0 16px 0", fontSize: 16, display: "flex", alignItems: "center", gap: 8 }}>⚡ 3. Recommended Actions</h2>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
+                      {result.actions && result.actions.map((item, i) => (
+                        <div key={i} style={{ display: "flex", gap: 14, background: "var(--input-bg)", border: "1px solid var(--border-light)", borderRadius: 12, padding: "16px" }}>
+                          <div style={{ width: 28, height: 28, background: "var(--bg-panel)", border: "2px solid var(--accent)", color: "var(--accent)", borderRadius: "8px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{item.s}</div>
+                          <div>
+                            <h4 style={{ margin: "0 0 4px 0", fontSize: 14 }}>{item.a}</h4>
+                            <p style={{ margin: 0, fontSize: 13, color: "var(--text-muted)" }}>{item.d}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* COMMUNICATIONS */}
+                  <div className="panel">
+                    <h2 style={{ margin: "0 0 16px 0", fontSize: 16, display: "flex", alignItems: "center", gap: 8 }}>💬 4. Draft Communications</h2>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                      {[
+                        ["customer", "Waiting Customer", "👥"],
+                        ["stakeholder", "Manager / Client Contact", "🏢"],
+                        ["field_worker", "Backup Field Worker", "🚗"]
+                      ].map(([key, label, icon]) => result.messages && result.messages[key] && (
+                        <div key={key} className="msg-bubble">
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>{icon} TO: {label}</span>
+                            <button onClick={() => copy(key, result.messages[key])} style={{ background: copied[key] ? "#10B981" : "var(--bg-panel)", color: copied[key] ? "#FFF" : "var(--text-main)", border: "1px solid var(--border-light)", padding: "4px 12px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer", transition: "all 0.2s" }}>
+                              {copied[key] ? "✓ Copied" : "Copy Message"}
+                            </button>
+                          </div>
+                          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", color: "var(--text-main)" }}>{result.messages[key]}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* FLAGS - WHAT AI CANNOT DECIDE */}
+                  {result.flags && result.flags.length > 0 && (
+                    <div className="panel" style={{ border: "1px solid #EF4444", background: "rgba(239, 68, 68, 0.02)" }}>
+                      <h2 style={{ margin: "0 0 16px 0", fontSize: 16, display: "flex", alignItems: "center", gap: 8, color: "#EF4444" }}>⚠️ 5. What AI Cannot Decide</h2>
+                      <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 16, marginTop: -8 }}>These require human judgment, authority, or context the AI doesn't have:</p>
+
+                      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                        {result.flags.map((flag, i) => (
+                          <div key={i} className="flag-card">
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+                              <span style={{ fontSize: 20 }}>🛑</span>
+                              <div style={{ width: "100%" }}>
+                                <h4 style={{ margin: "0 0 4px 0", color: "#EF4444", fontSize: 14 }}>{flag.i}</h4>
+                                <p style={{ margin: "0 0 12px 0", fontSize: 13, color: "var(--text-main)", fontWeight: 500 }}>Question: {flag.q}</p>
+                                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                                  {flag.o && flag.o.map((opt, j) => (
+                                    <button key={j} className="flag-option">{opt}</button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                </div>
+              )}
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
